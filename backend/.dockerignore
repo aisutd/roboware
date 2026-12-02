@@ -1,0 +1,7 @@
+*
+!requirements.txt
+!pytest.ini
+!app/
+!app/**
+**/__pycache__/
+**/*.py[cod]

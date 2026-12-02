@@ -1,18 +1,12 @@
-FROM node:20-alpine
+FROM node:24-alpine
 
 WORKDIR /app
+RUN chown node:node /app
+USER node
 
-# Copy package definition files
-COPY package.json ./
+COPY --chown=node:node package.json package-lock.json ./
+RUN npm ci
 
-# Install project dependencies
-RUN npm install
-
-# Copy project files
-COPY . .
-
-# Expose Vite development server port
+COPY --chown=node:node . .
 EXPOSE 5173
-
-# Run development server with host binding
-CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0"]
+CMD ["npm", "run", "dev"]
