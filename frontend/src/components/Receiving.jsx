@@ -69,7 +69,7 @@ export function TruckDock({ anchor, truck, waiting, ghost = false }) {
           style={{ '--dur': `${Math.max(1, truck.total) * TICK_SECONDS}s`, '--counter': `${-anchor.rotate}deg` }}
           title={`${truck.name} · ${truck.cargo.length + truck.unloaded} pallets`}>
           <TruckSprite paint={truckPaint(truck.name)} open={truck.state === 'unloading'} />
-          <span className="truck-puff p1" /><span className="truck-puff p2" />
+          <span className="truck-puff puff-a" /><span className="truck-puff puff-b" />
           {truck.state === 'unloading' && <span className="truck-name">{truck.name}</span>}
         </div>
       )}
@@ -104,7 +104,7 @@ export function DeliveryVan({ anchor, delay = 0 }) {
           <rect x="4" y="13" width="4" height="4" fill="#c9a46f" /><rect x="5.5" y="13" width="1" height="4" fill="#e8d3a8" />
           <rect x="0" y="21" width="2" height="1" fill="#ff4d4d" /><rect x="10" y="21" width="2" height="1" fill="#ff4d4d" />
         </svg>
-        <span className="truck-puff p1" />
+        <span className="truck-puff puff-a" />
       </div>
     </div>
   );

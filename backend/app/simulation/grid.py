@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from collections import deque
 from dataclasses import dataclass, field
+from pathlib import Path
 
 from .models import Cell, Product
 
@@ -218,6 +220,18 @@ def assign_products(layout: Layout, count: int = 24) -> list[Product]:
         stock = capacity if i % 3 else max(2, capacity // 2 - 1)
         products.append(Product(f"SKU-{i + 1:03d}", PRODUCT_NAMES[i], faces[(i * len(faces)) // count], stock, capacity))
     return products
+
+
+BUILTIN_LAYOUT_FILE = Path(__file__).with_name("builtin_layout.json")
+
+
+def builtin_layout() -> Layout:
+    """The app's built-in warehouse (layout id "default"), as designed in the layout editor.
+    It is seeded into storage on startup and cannot be edited or deleted there. The simulation tests use
+    the smaller, hand-placed default_layout() instead, so their numbers stay fixed."""
+    layout = Layout.from_dict(json.loads(BUILTIN_LAYOUT_FILE.read_text(encoding="utf-8")))
+    layout.validate()
+    return layout
 
 
 def default_layout() -> Layout:

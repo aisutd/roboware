@@ -4,6 +4,7 @@ import { ROBOT_COLORS } from '../lib/pet';
 import { api } from '../services/api';
 import { Dialog } from './Dialog';
 import { PixelChoice } from './PixelChoice';
+import { formatCount, formatDuration, formatPercent, formatRate } from '../lib/format';
 import { PixelIcon } from './PixelIcon';
 import { RobotPet } from './RobotPet';
 import { useToast } from './toastContext';
@@ -19,13 +20,13 @@ const TRAFFIC = [
   { id: 'calm', label: 'Calm', rate: 3, rush: 0.05 },
   { id: 'steady', label: 'Steady', rate: 6, rush: 0.1 },
   { id: 'busy', label: 'Busy', rate: 12, rush: 0.2 },
-];
+].map((t) => ({ ...t, tag: formatRate(t.rate) }));
 const LENGTHS = [
   { id: 'short', label: 'Short', type: 'ticks', value: 1000 },
   { id: 'standard', label: 'Standard', type: 'ticks', value: 2000 },
   { id: 'long', label: 'Long', type: 'ticks', value: 5000 },
   { id: 'endless', label: 'Endless', type: 'manual', value: 2000 },
-];
+].map((l) => ({ ...l, tag: l.type === 'manual' ? 'No limit' : formatDuration(l.value) }));
 const MAX_ROBOTS = ROBOT_COLORS.length;
 
 // The fleet about to launch, drawn as the pixel pets that will appear on the floor.
@@ -73,7 +74,7 @@ export function NewSessionDialog({ open, onClose, onCreated, initialLayoutId = n
   const robots = Math.min(MAX_ROBOTS, Math.max(1, Number(form.robot_count) || 1));
   const traffic = TRAFFIC.find((t) => t.rate === Number(form.rate_per_100) && t.rush === Number(form.rush_fraction));
   const length = LENGTHS.find((l) => l.type === form.stop_type && (l.type === 'manual' || l.value === Number(form.stop_value)));
-  const stopText = form.stop_type === 'manual' ? 'no time limit' : `${form.stop_value} ${form.stop_type === 'ticks' ? 'steps' : 'deliveries'}`;
+  const stopText = form.stop_type === 'manual' ? 'no time limit' : form.stop_type === 'ticks' ? `${formatDuration(Number(form.stop_value))} (${formatCount(Number(form.stop_value))} steps)` : `${formatCount(Number(form.stop_value))} deliveries`;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -115,7 +116,7 @@ export function NewSessionDialog({ open, onClose, onCreated, initialLayoutId = n
           <span className="setup-label">Warehouse</span>
           <div className="setup-stack">
             <PixelChoice name="layout_id" legend="Warehouse" value={form.layout_id} onChange={(id) => patch({ layout_id: id })}
-              options={(layouts.length ? layouts : [{ id: form.layout_id, name: 'Default warehouse', model_status: 'ready' }]).map((l) => ({
+              options={(layouts.length ? layouts : [{ id: form.layout_id, name: 'Default Warehouse', model_status: 'ready' }]).map((l) => ({
                 id: l.id, label: l.name, icon: l.model_status === 'ready' ? null : 'lock',
                 title: l.model_status === 'ready' ? 'Trained and ready' : 'Needs its model trained before it can run',
               }))} />
@@ -162,8 +163,8 @@ export function NewSessionDialog({ open, onClose, onCreated, initialLayoutId = n
           <summary><PixelIcon name="chevron" className="setup-chevron" /> Fine-tune</summary>
           <div className="advanced-fields">
             <div className="field-row">
-              <label className="field">Orders per 100 ticks<input title="How often work arrives. A tick is one simulation step." className="setup-input" type="number" min="0" max="100" step="0.5" value={form.rate_per_100} onChange={set('rate_per_100')} /></label>
-              <label className="field">Rush order share<input title="0.1 means about 10% of orders are urgent." className="setup-input" type="number" min="0" max="1" step="0.05" value={form.rush_fraction} onChange={set('rush_fraction')} /></label>
+              <label className="field">Orders per minute<input title="How often work arrives, in orders per minute of warehouse time (= per 100 ticks)." className="setup-input" type="number" min="0" max="100" step="0.5" value={form.rate_per_100} onChange={set('rate_per_100')} /></label>
+              <label className="field">Rush order share<input title="0.1 means about 10% of orders are urgent." className="setup-input" type="number" min="0" max="1" step="0.05" value={form.rush_fraction} onChange={set('rush_fraction')} /><span className="field-hint">{formatPercent(Number(form.rush_fraction))} of orders are rush</span></label>
               <label className="field">Repeatable order pattern
                 <span className="setup-seed">
                   <input title="The same seed recreates the same orders." className="setup-input" type="number" value={form.seed} onChange={set('seed')} />

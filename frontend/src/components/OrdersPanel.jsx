@@ -13,14 +13,16 @@ const PRINT_IN = [
 ];
 const NEW_BADGE_MS = 3200;
 
-// A big blinking NEW flag that floats over the floor just left of the orders panel, beside `ticket`
+// A big blinking NEW flag that floats over the floor beside the orders panel (on its left; on its right when
+// the panels sit on the left edge), beside `ticket`
 // (the new ticket, or the Orders header while the panel is collapsed). It lives outside the scrolling
 // panel (which would clip it) and follows its target every frame.
 function flagNewTicket(ticket, rush) {
   const host = ticket.closest('.session') ?? document.body;
   const panel = ticket.closest('.hud-side');
   const flag = document.createElement('div');
-  flag.className = `ticket-new-flag ${rush ? 'rush' : ''}`;
+  const onRight = Boolean(panel?.classList.contains('hud-side-left'));
+  flag.className = `ticket-new-flag ${rush ? 'rush' : ''} ${onRight ? 'is-right' : ''}`;
   flag.innerHTML = '<span class="ticket-new-flag-body">NEW</span>';
   flag.setAttribute('aria-hidden', 'true');
   host.appendChild(flag);
@@ -34,7 +36,7 @@ function flagNewTicket(ticket, rush) {
     const bounds = panel?.getBoundingClientRect();
     const visible = !bounds || (box.bottom > bounds.top + 8 && box.top < bounds.bottom - 8);
     flag.style.top = `${box.top + box.height / 2}px`;
-    flag.style.left = `${(bounds?.left ?? box.left) - 10}px`;
+    flag.style.left = onRight ? `${(bounds?.right ?? box.right) + 10}px` : `${(bounds?.left ?? box.left) - 10}px`;
     flag.style.visibility = visible ? 'visible' : 'hidden';
     requestAnimationFrame(follow);
   };
@@ -182,7 +184,7 @@ export function OrdersPanel({
                 </div>
                 <div className="ticket-items">
                   {order.items.map((i) => `${i.qty}× ${productNames[i.sku] ?? i.sku}`).join(', ')}
-                  {order.fail_reason && <span className="ticket-fail"> ({order.fail_reason.replace('_', ' ')})</span>}
+                  {order.fail_reason && <span className="ticket-fail"> ({order.fail_reason.replaceAll('_', ' ')})</span>}
                 </div>
                 <StageTrack order={order} />
               </div>

@@ -20,7 +20,12 @@ export function SpeechBubble({ chatter }) {
 export function ThoughtBubble({ robot, routingMode }) {
   const move = nextMove(robot);
   if (!move) return null;
-  const learned = routingMode !== 'astar' && !robot.fallback_leg && Boolean(robot.q_scores);
+  // next_source is the backend's actual decision for this move (the same rule that moves the robot): in hybrid
+  // mode it flips between Q and A* step by step. A collision detour is an A* route around the other robots.
+  // The guess below is only for older recordings that don't carry next_source.
+  const learned = robot.next_source !== undefined
+    ? robot.next_source === 'q'
+    : routingMode !== 'astar' && !robot.fallback_leg && Boolean(robot.q_scores);
   return (
     <span className="thought-bubble" aria-hidden="true">
       <span className="thought-cloud">

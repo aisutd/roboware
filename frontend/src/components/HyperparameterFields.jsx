@@ -1,3 +1,5 @@
+import { formatPercent } from '../lib/format';
+
 const SLIDERS = [
   { key: 'learning_rate', label: 'Learning rate (α)', min: 0.01, max: 1, step: 0.01, hint: 'How strongly new experience updates a learned value.' },
   { key: 'discount_factor', label: 'Discount factor (γ)', min: 0.5, max: 0.99, step: 0.01, hint: 'Higher values give future rewards more influence.' },
@@ -10,7 +12,7 @@ export function HyperparameterFields({ value, onChange }) {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       {SLIDERS.map(({ key, label, min, max, step, hint }) => (
         <label key={key} className="field">
-          <span style={{ display: 'flex', justifyContent: 'space-between' }}>{label}<span className="font-mono">{value[key]}</span></span>
+          <span style={{ display: 'flex', justifyContent: 'space-between' }}>{label}<span className="font-mono">{Number(value[key]).toFixed(2)}</span></span>
           <input type="range" className="clay-slider" min={min} max={max} step={step} value={value[key]} title={`${label}: ${hint}`}
             onChange={(e) => set(key, Number(e.target.value))} />
           <span className="field-hint">{hint}</span>
@@ -30,7 +32,7 @@ export function HyperparameterFields({ value, onChange }) {
       </div>
       <label className="check">
         <input type="checkbox" checked={value.epsilon_decay} onChange={(e) => set('epsilon_decay', e.target.checked)} />
-        Gradually reduce random exploration to {value.epsilon_min} during training (epsilon decay)
+        Gradually reduce random exploration to {formatPercent(value.epsilon_min)} of moves during training (epsilon decay)
       </label>
     </div>
   );

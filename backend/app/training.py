@@ -75,6 +75,11 @@ class TrainingJobManager:
         self._executor.submit(self._run, job, layout, hp, dests, seed)
         return job
 
+    def is_training(self, model_id: str) -> bool:
+        with self._lock:
+            active = self._active.get(model_id)
+            return bool(active and self.jobs[active].status in ("queued", "running"))
+
     def get(self, job_id: str) -> TrainingJob:
         job = self.jobs.get(job_id)
         if job is None:

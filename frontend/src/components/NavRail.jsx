@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { pixelPath } from '../lib/pixelArt';
+import { PRESENTATIONS } from '../lib/presentations';
 import { PixelIcon } from './PixelIcon';
 
 // The droid's head for the logo: antenna, rounded shell and a visor with two eyes.
@@ -50,7 +51,10 @@ function useGlidingHighlight(listRef, highlightRef, view) {
 export function NavRail({ view, onChange }) {
   const listRef = useRef(null);
   const highlightRef = useRef(null);
+  const demoListRef = useRef(null);
+  const demoHighlightRef = useRef(null);
   useGlidingHighlight(listRef, highlightRef, view);
+  useGlidingHighlight(demoListRef, demoHighlightRef, view);
   return (
     <nav className="nav-rail clay-card" aria-label="Main">
       <div className="nav-brand" title="RoboWare">
@@ -68,6 +72,21 @@ export function NavRail({ view, onChange }) {
             <span className="nav-label">{label}</span>
           </button>
         ))}
+      </div>
+      {/* The six team presentations, pinned to the bottom of the rail: each opens a live demo. */}
+      <div className="nav-demos">
+        <div className="nav-section-label">Presentations</div>
+        <div className="nav-list nav-demo-list" ref={demoListRef}>
+          <span ref={demoHighlightRef} className="nav-highlight" aria-hidden="true" />
+          {PRESENTATIONS.map(({ id, part, role, short, title }) => (
+            <button key={id} type="button" className={`nav-item nav-demo ${view === id ? 'active' : ''}`} data-sound="select"
+              onClick={() => onChange(id)} aria-current={view === id ? 'page' : undefined} title={`Part ${part}: ${title} (${role})`}>
+              <span className="nav-cursor" aria-hidden="true">▶</span>
+              <span className="nav-demo-num">{part}</span>
+              <span className="nav-label">{short}</span>
+            </button>
+          ))}
+        </div>
       </div>
       <div className="nav-footer"><span className="status-led led-live" /> Systems online</div>
     </nav>

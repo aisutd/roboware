@@ -1,0 +1,2 @@
+jersey10-digits.woff2: digits-only subset of "Jersey 10" by Sarah Cadigan-Fried, from Google Fonts.
+Licensed under the SIL Open Font License 1.1: https://openfontlicense.org

@@ -282,3 +282,29 @@ def test_robots_never_drive_onto_void_cells():
         sim.step()
         assert all(layout.cell_type(r.pos) != VOID for r in sim.robots)
     assert sim.metrics.delivered > 0
+
+
+@pytest.mark.parametrize("mode", ["hybrid", "q_only", "astar"])
+def test_thought_bubble_names_the_planner_that_makes_the_next_move(trained, mode):
+    """The selected robot's thought bubble (next_source + first preview step) must match the move it then makes."""
+    sim = make(mode=mode, rate=20, ticks=600, qtables=trained)
+    checked = {"q": 0, "astar": 0}
+    while not sim.finished:
+        views = {r.id: sim._robot_view(r) for r in sim.robots}
+        before = {r.id: r.pos for r in sim.robots}
+        sim.step()
+        for r in sim.robots:
+            view = views[r.id]
+            # Waiting for another robot, or dodging around one, isn't a planner decision.
+            if r.pos == before[r.id] or view["next_source"] in (None, "detour") or r.move_source == "detour":
+                continue
+            used = r.move_source
+            assert view["next_source"] == used, (sim.tick, r.id, view["next_source"], used)
+            assert tuple(view["path"][0]) == r.pos, (sim.tick, r.id, view["path"][:1], r.pos)
+            checked[used] += 1
+    if mode == "astar":
+        assert checked["q"] == 0 and checked["astar"] > 100
+    elif mode == "hybrid":
+        assert checked["q"] > 100 and checked["astar"] > 10  # hybrid really mixes the two
+    else:
+        assert checked["q"] > 100

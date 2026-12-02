@@ -1,5 +1,10 @@
-from app.simulation.grid import RACK, default_layout
+from app.simulation.grid import RACK, builtin_layout, default_layout
 from app.tests.conftest import wait_for_job
+
+BUILTIN = builtin_layout()
+# Two destinations of the built-in warehouse, in API ([x, y]) and curve-key ("x,y") form.
+D1, D2 = (list(d) for d in sorted(BUILTIN.destinations())[:2])
+KEY1, KEY2 = (f"{x},{y}" for x, y in (D1, D2))
 
 
 def test_health(client):
@@ -10,7 +15,8 @@ def test_default_layout_is_listed(client):
     layouts = client.get("/api/layouts").json()
     assert layouts[0]["id"] == "default" and layouts[0]["is_default"] is True
     detail = client.get("/api/layouts/default").json()
-    assert detail["width"] == 16 and len(detail["destinations"]) == 38 and len(detail["products"]) == 24
+    assert detail["width"] == BUILTIN.width and len(detail["destinations"]) == len(BUILTIN.destinations())
+    assert len(detail["products"]) == len(BUILTIN.products) == 24
 
 
 def test_create_layout_auto_assigns_products_and_validates(client):
@@ -35,16 +41,16 @@ def test_default_layout_cannot_be_edited(client):
 def test_create_train_and_read_model(client):
     model = client.post("/api/models", json={"name": "Quick", "hyperparameters": {"episodes_per_destination": 40}}).json()
     assert model["trained_destinations"] == 0 and model["layout_id"] == "default"
-    job = client.post(f"/api/models/{model['id']}/train", json={"destinations": [[14, 8], [0, 2]]})
+    job = client.post(f"/api/models/{model['id']}/train", json={"destinations": [D2, D1]})
     assert job.status_code == 202
     done = wait_for_job(client, job.json()["id"])
     assert done["status"] == "completed" and done["done"] == 2 and done["progress"] == 1.0
-    assert set(done["curves"]) == {"14,8", "0,2"}
+    assert set(done["curves"]) == {KEY1, KEY2}
     detail = client.get(f"/api/models/{model['id']}").json()
     assert detail["trained_destinations"] == 2
-    assert detail["destinations"] == [[0, 2], [14, 8]]
-    table = client.get(f"/api/models/{model['id']}/qtable", params={"dest": "14,8"}).json()
-    assert len(table["values"]) == 160 and len(table["values"][0]) == 4
+    assert sorted(detail["destinations"]) == sorted([D1, D2])
+    table = client.get(f"/api/models/{model['id']}/qtable", params={"dest": KEY2}).json()
+    assert len(table["values"]) == BUILTIN.width * BUILTIN.height and len(table["values"][0]) == 4
     assert client.get(f"/api/models/{model['id']}/qtable", params={"dest": "3,3"}).status_code == 404
 
 
@@ -56,7 +62,7 @@ def test_train_rejects_unknown_destination(client):
 
 def test_export_import_roundtrip(client):
     model = client.post("/api/models", json={"name": "Exp", "hyperparameters": {"episodes_per_destination": 20}}).json()
-    wait_for_job(client, client.post(f"/api/models/{model['id']}/train", json={"destinations": [[14, 8]]}).json()["id"])
+    wait_for_job(client, client.post(f"/api/models/{model['id']}/train", json={"destinations": [D1]}).json()["id"])
     exported = client.get(f"/api/models/{model['id']}/export")
     assert "attachment" in exported.headers["content-disposition"]
     imported = client.post("/api/models/import", json=exported.json())
