@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 
+from ..errors import Conflict
 from ..repository import model_status
 from ..schemas import LayoutIn
 from ..services import Services, get_services
@@ -41,6 +42,19 @@ def get_layout(layout_id: str, services: Services = Depends(get_services)):
 def create_layout(body: LayoutIn, services: Services = Depends(get_services)):
     layout = _build(body)
     return _detail(services, services.storage.create_layout(body.name, layout.to_dict()))
+
+
+@router.delete("/layouts/{layout_id}", status_code=204)
+def delete_layout(layout_id: str, services: Services = Depends(get_services)):
+    services.storage.get_layout(layout_id)
+    if services.sessions is not None and any(
+            live.config.layout_id == layout_id and live.status not in ("finished", "interrupted")
+            for live in services.sessions.live.values()):
+        raise Conflict("A session is running on this warehouse. Stop it before deleting the warehouse.")
+    if any(services.training.is_training(row["id"]) for row in services.storage.list_models()
+           if row["layout_id"] == layout_id):
+        raise Conflict("This warehouse's model is training. Wait for it to finish before deleting the warehouse.")
+    services.storage.delete_layout(layout_id)
 
 
 @router.put("/layouts/{layout_id}")

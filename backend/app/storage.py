@@ -80,14 +80,15 @@ class Storage:
 
     def ensure_default_layout(self, layout: dict) -> None:
         """Seed the built-in warehouse, and refresh it when the code's version changes (e.g. new cell types)."""
-        rows = self._rows("SELECT data FROM layouts WHERE id = 'default'")
+        rows = self._rows("SELECT name, data FROM layouts WHERE id = 'default'")
         ts = now()
+        name = layout.get("name", "Default warehouse")
         if not rows:
-            self._exec("INSERT INTO layouts VALUES ('default', ?, ?, 1, ?, ?)",
-                       (layout.get("name", "Default warehouse"), json.dumps(layout), ts, ts))
+            self._exec("INSERT INTO layouts VALUES ('default', ?, ?, 1, ?, ?)", (name, json.dumps(layout), ts, ts))
         elif json.loads(rows[0]["data"]).get("fingerprint") != layout.get("fingerprint") or \
-                json.loads(rows[0]["data"]).get("products") != layout.get("products"):
-            self._exec("UPDATE layouts SET data = ?, updated_at = ? WHERE id = 'default'", (json.dumps(layout), ts))
+                json.loads(rows[0]["data"]).get("products") != layout.get("products") or rows[0]["name"] != name:
+            self._exec("UPDATE layouts SET name = ?, data = ?, updated_at = ? WHERE id = 'default'",
+                       (name, json.dumps(layout), ts))
 
     def list_layouts(self) -> list[dict]:
         return [dict(r, is_default=bool(r["is_default"])) for r in
@@ -106,6 +107,17 @@ class Storage:
             raise Forbidden("The default layout cannot be edited; use Save as.")
         self._exec("UPDATE layouts SET name = ?, data = ?, updated_at = ? WHERE id = ?",
                    (name, json.dumps(data), now(), layout_id))
+
+    def delete_layout(self, layout_id: str) -> list[str]:
+        """Delete a layout and the models trained for it (a model only fits its own floor).
+        Past sessions stay in history. Returns the ids of the deleted models."""
+        if self.get_layout(layout_id)["is_default"]:
+            raise Forbidden("The built-in warehouse cannot be deleted.")
+        model_ids = [r["id"] for r in self._rows("SELECT id FROM models WHERE layout_id = ?", (layout_id,))]
+        for model_id in model_ids:
+            self.delete_model(model_id)
+        self._exec("DELETE FROM layouts WHERE id = ?", (layout_id,))
+        return model_ids
 
     # -- models
 

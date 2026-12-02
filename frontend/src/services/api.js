@@ -42,6 +42,7 @@ export const api = {
   getLayout: (id) => request('GET', `/layouts/${id}`),
   createLayout: (body) => request('POST', '/layouts', body),
   updateLayout: (id, body) => request('PUT', `/layouts/${id}`, body),
+  deleteLayout: (id) => request('DELETE', `/layouts/${id}`),
   listModels: () => request('GET', '/models'),
   getModel: (id) => request('GET', `/models/${id}`),
   createModel: (body) => request('POST', '/models', body),

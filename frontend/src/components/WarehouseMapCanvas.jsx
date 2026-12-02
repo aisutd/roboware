@@ -4,6 +4,7 @@ import { ACTION_ARROWS, ACTIONS, cellsOnLine, cellKey, colLabel, coordLabel, fin
 import { batteryColor } from '../lib/battery';
 import { CHARGER_SPRITE, DOCK_SPRITE, PACKING_SPRITE, RACK_SPRITES } from '../lib/floorArt';
 import { followOffset } from '../lib/mapCamera';
+import { METERS_PER_CELL, floorBounds, formatLength } from '../lib/measure';
 import { TRUCK_ROOM, dockAnchor, truckSides } from '../lib/receiving';
 import { BUBBLE_TICKS, REACTION_TICKS, TRAIL_TICKS } from '../lib/chatter';
 import { MiniMap } from './MiniMap';
@@ -16,6 +17,7 @@ const CELL = 56;
 const GAP = 4;
 const PITCH = CELL + GAP;
 const LABEL_W = 32;
+const DIM_OFFSET = 26; // px between the floor edge and its dimension line (inside the editor's ghost ring)
 const TILE_CLASS = { aisle: 'tile-aisle', rack: 'tile-rack', packing: 'tile-packing', dock: 'tile-delivery', shipping: 'tile-shipping', charger: 'tile-charging', unload: 'tile-unload', void: 'tile-void', ghost: 'tile-ghost' };
 // void: no floor (the warehouse can take any shape). ghost: the editor's ring of squares the floor can grow into.
 const KIND_LABELS = { rack: 'Storage rack', aisle: 'Floor', packing: 'Packing', dock: 'Shipping dock', charger: 'Charger', shipping: 'Drop-off zone', unload: 'Unload bay', void: 'No floor', ghost: 'Add floor here' };
@@ -34,6 +36,27 @@ const center = (v) => v * PITCH + CELL / 2;
 
 const STATION_SPRITES = { charger: CHARGER_SPRITE, packing: PACKING_SPRITE, dock: DOCK_SPRITE };
 const STATION_CAPTIONS = { charger: 'Charge', packing: 'Pack', dock: 'Dock' };
+
+// Architectural dimension lines just outside the floor: the width along the top edge and the depth down the
+// left edge, each running corner to corner with end ticks, labelled with the real size in meters and feet.
+function FloorDimensions({ floor }) {
+  const left = floor.x * PITCH;
+  const top = floor.y * PITCH;
+  const spanW = floor.width * PITCH - GAP;
+  const spanH = floor.height * PITCH - GAP;
+  const widthM = floor.width * METERS_PER_CELL;
+  const depthM = floor.height * METERS_PER_CELL;
+  return (
+    <div className="floor-dims" aria-label={`Warehouse floor ${widthM} by ${depthM} meters`}>
+      <div className="dim-line dim-x" style={{ left, top: top - DIM_OFFSET, width: spanW }}>
+        <span className="dim-label">{formatLength(widthM)}</span>
+      </div>
+      <div className="dim-line dim-y" style={{ left: left - DIM_OFFSET, top, height: spanH }}>
+        <span className="dim-label">{formatLength(depthM)}</span>
+      </div>
+    </div>
+  );
+}
 
 function Sprite({ layers, className, lift = 0 }) {
   return (
@@ -142,6 +165,8 @@ export function WarehouseMapCanvas({
   // origin: the cell shown as A1 (the editor pads the floor with a ring of ghost squares).
   origin = NO_ORIGIN,
   minimap = true,
+  // measurements: draw corner-to-corner dimension lines with the floor's real size (1 square = 1 m, plus feet).
+  measurements = false,
 }) {
   const viewportRef = useRef(null);
   const boardRef = useRef(null);
@@ -185,6 +210,7 @@ export function WarehouseMapCanvas({
   }, [bays, shipping]);
   const palletByCell = useMemo(() => new Map((receiving?.pallets ?? []).filter((p) => p.x != null).map((p) => [cellKey(p.x, p.y), p])), [receiving]);
   const productNames = useMemo(() => Object.fromEntries((layout?.products ?? []).map((p) => [p.sku, p.name])), [layout]);
+  const floor = useMemo(() => (measurements && layout ? floorBounds(layout.cells) : null), [measurements, layout]);
   const insetX = inset.left + inset.right;
   const insetY = inset.top + inset.bottom;
   // Centre of the uncovered area relative to the viewport centre.
@@ -449,7 +475,7 @@ export function WarehouseMapCanvas({
               {Array.from({ length: height }, (_, y) => <div key={y} className="coord-label">{y < origin.y ? '' : y + 1 - origin.y}</div>)}
             </div>
           )}
-          <div ref={gridRef} style={{ position: 'relative' }}>
+          <div ref={gridRef} className="map-stack" style={{ position: 'relative' }}>
             <div className="map-grid" style={{ gridTemplateColumns: `repeat(${width}, ${CELL}px)`, gridTemplateRows: `repeat(${height}, ${CELL}px)` }}>
               {layout.cells.map((row, y) => row.map((kind, x) => {
                 const key = cellKey(x, y);
@@ -487,6 +513,8 @@ export function WarehouseMapCanvas({
                 );
               }))}
             </div>
+
+            {floor && <FloorDimensions floor={floor} />}
 
             <svg className="map-overlay" width={gridW} height={gridH}>
               {/* Faint paw prints on the cells each robot just left, fading over a few ticks. */}

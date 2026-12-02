@@ -3,7 +3,10 @@ import time
 import pytest
 from starlette.websockets import WebSocketDisconnect
 
+from app.simulation.grid import builtin_layout
 from app.tests.conftest import train_model, wait_for_job
+
+BUILTIN = builtin_layout()
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +81,8 @@ def test_a_new_or_edited_warehouse_cannot_run_until_it_is_trained(client):
     model = train_model(client, copy["id"], episodes=5)
     assert client.get(f"/api/layouts/{copy['id']}").json()["model_status"] == "ready"
     assert create(client, layout_id=copy["id"])["config"]["model_id"] == model["id"]
-    body["cells"][0][0] = "void"
+    edge = next(y for y, row in enumerate(body["cells"]) if row[0] == "aisle")
+    body["cells"][edge][0] = "void"  # trim one square of floor, so the trained model no longer fits
     client.put(f"/api/layouts/{copy['id']}", json=body)
     assert next(l for l in client.get("/api/layouts").json() if l["id"] == copy["id"])["model_status"] == "outdated"
     assert client.post("/api/sessions", json={"layout_id": copy["id"]}).status_code == 400
@@ -104,7 +108,7 @@ def test_stream_sends_snapshot_then_frames(client):
     with client.websocket_connect(f"/api/sessions/{s['id']}/stream") as ws:
         snapshot = ws.receive_json()
         assert snapshot["type"] == "snapshot"
-        assert snapshot["layout"]["width"] == 16 and len(snapshot["robots"]) == 2
+        assert snapshot["layout"]["width"] == BUILTIN.width and len(snapshot["robots"]) == 2
         ws.send_json({"type": "control", "action": "step"})
         frame = ws.receive_json()
         assert frame["type"] == "frame" and frame["tick"] == 1 and frame["session"]["status"] == "paused"
@@ -128,7 +132,7 @@ def test_online_learning_session_saves_a_new_model_version(client):
     saved = client.post(f"/api/sessions/{s['id']}/save-model", json={})
     assert saved.status_code == 201
     assert saved.json()["parent_model_id"] == model["id"] and saved.json()["version"] == 2
-    assert saved.json()["trained_destinations"] == 38
+    assert saved.json()["trained_destinations"] == len(BUILTIN.destinations())
     plain = create(client)
     assert client.post(f"/api/sessions/{plain['id']}/save-model", json={}).status_code == 409
 

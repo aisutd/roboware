@@ -203,6 +203,7 @@ class Robot:
     leg_steps: int = 0
     leg_optimal: int = 0
     q_step: tuple[int, int] | None = None  # (state, action) chosen by the Q-table this tick
+    move_source: str | None = None  # how this tick's move was planned: "q", "astar" or "detour" (dodging robots)
     pallet: Pallet | None = None  # restock job: the pallet claimed at a bay, then carried to its shelf
 
 

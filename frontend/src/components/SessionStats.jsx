@@ -1,4 +1,5 @@
 import { ICON_CLIPBOARD, ICON_CLOCK, ICON_PACKAGE, TICK_SECONDS } from '../lib/pixelArt';
+import { formatCount } from '../lib/format';
 import { truckPaint } from '../lib/receiving';
 import { PixelIcon } from './PixelIcon';
 
@@ -18,9 +19,13 @@ function dockLine(receiving) {
 export function SessionStats({ stats, orders, receiving = null }) {
   const active = orders.filter((o) => o.status !== 'delivered' && o.status !== 'failed').length;
   const avgSeconds = stats?.avg_cycle_time == null ? null : Math.round(stats.avg_cycle_time * TICK_SECONDS);
+  // Under a minute: "28 s". From a minute up: "1:35 min", so the tile never shows a bare "95s".
+  const avg = avgSeconds == null ? { value: null }
+    : avgSeconds < 60 ? { value: avgSeconds, unit: 's' }
+      : { value: `${Math.floor(avgSeconds / 60)}:${String(avgSeconds % 60).padStart(2, '0')}`, unit: 'min' };
   const tiles = [
-    { key: 'delivered', label: 'Delivered', value: stats?.delivered ?? 0, icon: ICON_PACKAGE, tone: 'green', title: 'Orders delivered to the dock' },
-    { key: 'avg', label: 'Avg order', value: avgSeconds, unit: 's', icon: ICON_CLOCK, tone: 'amber', title: 'Average time from an order arriving to its delivery' },
+    { key: 'delivered', label: 'Delivered', value: formatCount(stats?.delivered ?? 0), icon: ICON_PACKAGE, tone: 'green', title: 'Orders delivered to the dock' },
+    { key: 'avg', label: 'Avg order', ...avg, icon: ICON_CLOCK, tone: 'amber', title: 'Average time from an order arriving to its delivery' },
     { key: 'active', label: 'Active', value: active, icon: ICON_CLIPBOARD, tone: 'blue', title: 'Orders waiting, being picked, packed or shipped' },
   ];
   const dock = receiving ? dockLine(receiving) : null;
@@ -44,7 +49,7 @@ export function SessionStats({ stats, orders, receiving = null }) {
         <span className="dock-board-icon"><PixelIcon name="truck" /></span>
         <span className="dock-board-text">{dock.text}</span>
         {dock.eta && <span className="dock-board-eta">{dock.eta}</span>}
-        <span className="dock-board-total" title="Units put back on shelves this run">+{receiving.restocked ?? 0}</span>
+        <span className="dock-board-total" title="Units put back on shelves this run">+{formatCount(receiving.restocked ?? 0)}</span>
       </div>
     )}
     </>

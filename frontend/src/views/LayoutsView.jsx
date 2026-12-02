@@ -23,7 +23,8 @@ const SIZES = [
   { id: 'large', label: 'Large', width: 24, height: 14 },
 ];
 
-const editableName = (layout) => (layout.is_default ? `${layout.name} copy` : layout.name);
+// The name box shows the real name. Saving the built-in makes a copy, so an unchanged name gets " copy" then.
+const editableName = (layout) => layout.name;
 
 export function LayoutsView({ onUseLayout }) {
   const toast = useToast();
@@ -44,6 +45,7 @@ export function LayoutsView({ onUseLayout }) {
   const [justSaved, setJustSaved] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [blueprint, setBlueprint] = useState({ name: 'New warehouse', size: 'medium', start: 'empty' });
   const pickerRef = useRef(null);
 
@@ -149,7 +151,8 @@ export function LayoutsView({ onUseLayout }) {
     const trimmed = trimVoid(cells);
     if (JSON.stringify(trimmed) !== JSON.stringify(cells)) edit({ type: 'set', cells: trimmed });
     const createNew = saved.is_draft || saved.is_default;
-    const body = { name: name.trim() || 'Untitled warehouse', width: trimmed[0].length, height: trimmed.length, cells: trimmed, products: null };
+    const typed = name.trim() || 'Untitled warehouse';
+    const body = { name: saved.is_default && typed === saved.name ? `${typed} copy` : typed, width: trimmed[0].length, height: trimmed.length, cells: trimmed, products: null };
     setBusy(true);
     clearFeedback();
     try {
@@ -168,9 +171,29 @@ export function LayoutsView({ onUseLayout }) {
     } finally { setBusy(false); }
   };
 
+  // Delete this warehouse (and its trained model). An unsaved draft is simply discarded.
+  const remove = async () => {
+    if (!saved || saved.is_default || busy) return;
+    const removed = saved;
+    setBusy(true);
+    try {
+      if (!removed.is_draft) await api.deleteLayout(removed.id);
+      setDeleteOpen(false);
+      edit({ type: 'load', cells: null });
+      setSaved(null);
+      setSelectedId('default');
+      setLoadVersion((v) => v + 1);
+      setListVersion((v) => v + 1);
+      clearFeedback();
+      toast(removed.is_draft ? `Discarded "${removed.name}".` : `Deleted "${removed.name}".`, 'success');
+    } catch (err) {
+      toast(err.message);
+    } finally { setBusy(false); }
+  };
+
   useEffect(() => {
     const key = (event) => {
-      if (busy || loading || createOpen || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+      if (busy || loading || createOpen || deleteOpen || ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
       if (event.ctrlKey || event.metaKey) {
         const k = event.key.toLowerCase();
         if (k === 'z' || k === 'y') {
@@ -204,7 +227,7 @@ export function LayoutsView({ onUseLayout }) {
           </div>
         ) : (
           <WarehouseMapCanvas key={selectedId} layout={loading ? null : preview} layers={NO_LAYERS} overlay minimap={false} inset={STUDIO_INSET}
-            origin={RING} activeBrush={busy || loading ? null : brush} onPaintCell={paint} errorCells={highlighted} dockGhosts />
+            origin={RING} activeBrush={busy || loading ? null : brush} onPaintCell={paint} errorCells={highlighted} dockGhosts measurements />
         )}
       </div>
 
@@ -238,6 +261,9 @@ export function LayoutsView({ onUseLayout }) {
           <button type="button" className="px-btn px-small px-primary" disabled={busy || loading || !unsaved} onClick={save} title="Save (Ctrl+S)">
             <PixelIcon name="save" />{busy ? 'Saving…' : saved?.is_default ? 'Save copy' : 'Save'}
           </button>
+          <button type="button" className="px-btn px-small px-icon-btn px-danger" disabled={busy || loading || saved?.is_default} onClick={() => setDeleteOpen(true)}
+            title={saved?.is_default ? 'The built-in warehouse can’t be deleted' : saved?.is_draft ? 'Discard this new warehouse' : 'Delete this warehouse'}
+            aria-label={saved?.is_draft ? 'Discard warehouse' : 'Delete warehouse'}><PixelIcon name="trash" /></button>
         </div>
       </header>
 
@@ -269,6 +295,21 @@ export function LayoutsView({ onUseLayout }) {
         )}
         {!savedRealLayout && missing.length === 0 && <span className="studio-hint">Save, then train</span>}
       </footer>
+
+      <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} title={saved?.is_draft ? 'Discard warehouse?' : 'Delete warehouse?'} pixel className="setup-dialog studio-delete">
+        <div className="simulation-setup">
+          <p className="setup-hint">
+            {saved?.is_draft
+              ? <>“{saved?.name}” hasn’t been saved yet. It will be thrown away.</>
+              : <>“{saved?.name}” and its trained model will be deleted for good. Past sessions stay in History.</>}
+          </p>
+          <div className="setup-footer">
+            <span className="setup-summary" />
+            <button type="button" className="px-btn" onClick={() => setDeleteOpen(false)} autoFocus>Cancel</button>
+            <button type="button" className="px-btn px-danger" disabled={busy} onClick={remove}><PixelIcon name="trash" />{busy ? 'Deleting…' : saved?.is_draft ? 'Discard' : 'Delete'}</button>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog open={createOpen} onClose={() => setCreateOpen(false)} title="New warehouse" pixel className="setup-dialog studio-create">
         <form onSubmit={createDraft} className="simulation-setup">

@@ -3,27 +3,26 @@ import { BarCompare } from '../components/BarCompare';
 import { LineChart } from '../components/LineChart';
 import { useToast } from '../components/toastContext';
 import { throughputDelta } from '../lib/comparison';
+import { formatClock, formatCount, formatDuration, formatMetric, formatWhen, perMinute } from '../lib/format';
 import { api } from '../services/api';
 
 const COLORS = ['#e4b366', '#8eafe4', '#78b9ac', '#b6a0d5', '#f19090', '#82c8d6'];
 import { NAVIGATION_LABELS as MODE_LABELS, NAVIGATION_MODES } from '../lib/navigation';
 const METRICS = [
   { key: 'delivered', label: 'Completed deliveries', better: 'high' },
-  { key: 'avg_cycle_time', label: 'Average order time (ticks)', better: 'low' },
-  { key: 'throughput_per_100', label: 'Orders per 100 ticks', better: 'high' },
-  { key: 'p95_cycle_time', label: 'p95 order time (ticks)', better: 'low' },
-  { key: 'fallback_share', label: 'Fallback share of legs', better: 'low' },
-  { key: 'avg_extra_steps_per_leg', label: 'Extra steps per leg vs A*', better: 'low' },
+  { key: 'avg_cycle_time', label: 'Average order time', better: 'low' },
+  { key: 'throughput_per_100', label: 'Orders per minute', better: 'high' },
+  { key: 'p95_cycle_time', label: 'Slowest 5% of orders (p95 time)', better: 'low' },
+  { key: 'fallback_share', label: 'Trips that fell back to A*', better: 'low' },
+  { key: 'avg_extra_steps_per_leg', label: 'Extra steps per trip vs A*', better: 'low' },
   { key: 'wait_events', label: 'Collision waits', better: 'low' },
   { key: 'failed', label: 'Failed orders', better: 'low' },
 ];
 const SUMMARY_STATS = [
-  ['delivered', 'Delivered'], ['throughput_per_100', 'Per 100 ticks'], ['avg_cycle_time', 'Avg order time'],
-  ['p95_cycle_time', 'p95 order time'], ['steps_per_delivery', 'Steps / delivery'], ['fallback_share', 'Fallback share'],
-  ['q_step_share', 'Q-routed steps'], ['wait_events', 'Waits'], ['failed', 'Failed'],
+  ['delivered', 'Delivered'], ['throughput_per_100', 'Orders / min'], ['avg_cycle_time', 'Avg order time'],
+  ['p95_cycle_time', 'p95 order time'], ['steps_per_delivery', 'Steps / delivery'], ['fallback_share', 'A* fallback trips'],
+  ['q_step_share', 'Q-routed steps'], ['wait_events', 'Collision waits'], ['failed', 'Failed'],
 ];
-
-const fmt = (v) => (v === null || v === undefined ? '—' : typeof v === 'number' ? Number(v.toFixed(3)) : v);
 
 export function HistoryView({ onOpenSession }) {
   const toast = useToast();
@@ -102,7 +101,7 @@ export function HistoryView({ onOpenSession }) {
         <div><span className="eyebrow">Operational evidence</span><h1 className="view-title">History & Compare</h1><p>Review recorded sessions and compare routing on the same seeded workload.</p></div>
         <button type="button" className="clay-btn clay-pill-sm" disabled={loading} onClick={() => { setLoading(true); setListVersion((v) => v + 1); }}>{loading ? 'Loading…' : 'Refresh'}</button>
       </div>
-      <details className="advanced-options metric-explainer"><summary>How to read simulation results</summary><div className="advanced-fields"><p>Deliveries count completed orders. Throughput is deliveries per 100 simulation steps. Average order time measures how long an order takes from creation to delivery; p95 means 95% of completed orders were faster than that value. Waits count collision-related delays. Fallbacks mean a robot used shortest-path navigation when a learned route was unavailable. Compare actual results rather than assuming AI is always faster.</p></div></details>
+      <details className="advanced-options metric-explainer"><summary>How to read simulation results</summary><div className="advanced-fields"><p>Times are warehouse time: one simulation step (tick) is 0.6 seconds, so 100 steps make one minute. Deliveries count completed orders. Throughput is orders delivered per minute. Average order time measures how long an order takes from creation to delivery; p95 means 95% of completed orders were faster than that value. Waits count collision-related delays. Fallbacks mean a robot used shortest-path navigation when a learned route was unavailable. Compare actual results rather than assuming AI is always faster.</p></div></details>
       {loadError && <div className="inline-error" role="alert">Unable to load history: {loadError}</div>}
 
       <div className="clay-card panel" style={{ marginBottom: 16 }}>
@@ -118,8 +117,8 @@ export function HistoryView({ onOpenSession }) {
           <div style={{ overflowX: 'auto' }}>
             <table className="data-table">
               <thead>
-                <tr><th>Name</th><th>Status</th><th>Model</th><th className="num">Ticks</th><th className="num">Delivered</th>
-                  <th className="num">Per 100</th><th className="num">p95</th><th className="num">Fallbacks</th><th>Started</th></tr>
+                <tr><th>Name</th><th>Status</th><th>Model</th><th className="num" title="Warehouse time simulated (1 tick = 0.6 s)">Sim time</th><th className="num">Delivered</th>
+                  <th className="num" title="Orders delivered per minute">Orders / min</th><th className="num" title="95% of orders were delivered faster than this">p95 order time</th><th className="num" title="Trips that fell back to A* routing">Fallbacks</th><th>Started</th></tr>
               </thead>
               <tbody>
                 {visibleSessions.map((s) => (
@@ -127,12 +126,12 @@ export function HistoryView({ onOpenSession }) {
                     <td>{s.name}</td>
                     <td><span className={`badge ${s.live ? 'badge-live' : ''}`}>{s.status}</span></td>
                     <td>{modelName(s.config.model_id)} · {MODE_LABELS[s.config.routing_mode]}</td>
-                    <td className="num">{s.tick}</td>
-                    <td className="num">{fmt(s.summary?.delivered)}</td>
-                    <td className="num">{fmt(s.summary?.throughput_per_100)}</td>
-                    <td className="num">{fmt(s.summary?.p95_cycle_time)}</td>
-                    <td className="num">{fmt(s.summary?.fallbacks)}</td>
-                    <td>{new Date(s.created_at).toLocaleString()}</td>
+                    <td className="num" title={`${formatCount(s.tick)} ticks`}>{formatDuration(s.summary?.ticks ?? s.tick)}</td>
+                    <td className="num">{formatMetric('delivered', s.summary?.delivered)}</td>
+                    <td className="num">{formatMetric('throughput_per_100', s.summary?.throughput_per_100)}</td>
+                    <td className="num">{formatMetric('p95_cycle_time', s.summary?.p95_cycle_time)}</td>
+                    <td className="num">{formatMetric('fallbacks', s.summary?.fallbacks)}</td>
+                    <td title={new Date(s.created_at).toLocaleString()}>{formatWhen(s.created_at)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -150,12 +149,12 @@ export function HistoryView({ onOpenSession }) {
           {selected.error && <p style={{ color: 'var(--red)', fontSize: 12 }}>{selected.error}</p>}
           <div className="stat-grid" style={{ marginBottom: 12 }}>
             {SUMMARY_STATS.map(([key, label]) => (
-              <div key={key} className="clay-card-flat stat"><span className="stat-label">{label}</span><span className="stat-value">{fmt(selected.summary?.[key])}</span></div>
+              <div key={key} className="clay-card-flat stat"><span className="stat-label">{label}</span><span className="stat-value">{formatMetric(key, selected.summary?.[key])}</span></div>
             ))}
           </div>
-          <LineChart xLabel="tick" yLabel="Orders per 100 ticks"
-            series={[{ label: 'Throughput', color: '#e4b366', points: selected.metrics.map((m) => ({ x: m.tick, y: m.throughput_per_100 })) }]} />
-          <LineChart xLabel="tick" yLabel="Orders" height={150}
+          <LineChart xLabel="warehouse time" xFormat={formatClock} yLabel="Orders per minute"
+            series={[{ label: 'Throughput', color: '#e4b366', points: selected.metrics.map((m) => ({ x: m.tick, y: perMinute(m.throughput_per_100) })) }]} />
+          <LineChart xLabel="warehouse time" xFormat={formatClock} yLabel="Orders" height={150}
             series={[
               { label: 'Delivered', color: '#78b9ac', points: selected.metrics.map((m) => ({ x: m.tick, y: m.delivered })) },
               { label: 'Queued', color: '#98a5b5', points: selected.metrics.map((m) => ({ x: m.tick, y: m.queued })) },
@@ -199,19 +198,19 @@ export function HistoryView({ onOpenSession }) {
 
         {results && (
           <div style={{ marginTop: 18, display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div className="comparison-result-heading"><h2>Completed comparison</h2><p className="micro-copy">Seed {comparisonConfig?.seed} · {comparisonConfig?.ticks} ticks · {comparisonConfig?.robot_count} robots · {layouts.find((layout) => layout.id === comparisonConfig?.layout_id)?.name ?? comparisonConfig?.layout_id}. Results reflect these settings, even if the form above changes.</p></div>
+            <div className="comparison-result-heading"><h2>Completed comparison</h2><p className="micro-copy">Seed {comparisonConfig?.seed} · {formatDuration(Number(comparisonConfig?.ticks))} ({formatCount(Number(comparisonConfig?.ticks))} ticks) · {comparisonConfig?.robot_count} robots · {layouts.find((layout) => layout.id === comparisonConfig?.layout_id)?.name ?? comparisonConfig?.layout_id}. Results reflect these settings, even if the form above changes.</p></div>
             <div className="comparison-cards">{results.map((run, i) => {
               const delta = throughputDelta(run, baseline);
               return <section key={i} className="comparison-card" style={{ borderTopColor: run.color }}>
                 <span className="eyebrow">Run {i + 1}</span><h3>{MODE_LABELS[run.routing_mode]}</h3><p className="micro-copy">{run.label}</p>
-                <div className="stat-value">{fmt(run.summary?.throughput_per_100)} <span className="micro-copy">orders / 100 ticks</span></div>
-                <p className="micro-copy">{fmt(run.summary?.delivered)} delivered · {fmt(run.summary?.avg_cycle_time)} ticks average order time</p>
-                {run !== baseline && delta !== null && <span className="badge">{delta > 0 ? '+' : ''}{delta.toFixed(1)}% throughput vs first A* run</span>}
+                <div className="stat-value">{formatMetric('throughput_per_100', run.summary?.throughput_per_100).replace(' / min', '')} <span className="micro-copy">orders / min</span></div>
+                <p className="micro-copy">{formatMetric('delivered', run.summary?.delivered)} delivered · {formatMetric('avg_cycle_time', run.summary?.avg_cycle_time)} average order time</p>
+                {run !== baseline && delta !== null && <span className={`badge ${delta > 0 ? 'badge-up' : delta < 0 ? 'badge-down' : ''}`}>{Math.abs(delta) < 0.05 ? 'Same throughput as' : `${delta > 0 ? '+' : '−'}${Math.abs(delta).toFixed(1)}% throughput vs`} the A* run</span>}
               </section>;
             })}</div>
             <BarCompare runs={results} metrics={METRICS} />
-            <LineChart xLabel="tick" yLabel="Orders per 100 ticks"
-              series={results.map((r) => ({ label: r.label, color: r.color, points: r.series.map((p) => ({ x: p.tick, y: p.throughput_per_100 })) }))} />
+            <LineChart xLabel="warehouse time" xFormat={formatClock} yLabel="Orders per minute"
+              series={results.map((r) => ({ label: r.label, color: r.color, points: r.series.map((p) => ({ x: p.tick, y: perMinute(p.throughput_per_100) })) }))} />
           </div>
         )}
       </form>

@@ -1,0 +1,46 @@
+/* Shared look for the presentation demos (each demo also has its own demos/partN.css). */
+.demo-view { height: 100%; display: flex; flex-direction: column; min-height: 0; background: var(--bg, #12171d); }
+.demo-head { display: flex; align-items: center; gap: 14px; padding: 18px 24px 14px; border-bottom: 1px solid var(--rule); flex: none; }
+.demo-part {
+  width: 38px; height: 38px; display: grid; place-items: center; flex: none;
+  font-family: 'RW Digits', 'Pixelify Sans', ui-monospace, monospace; font-size: 22px; font-weight: 700;
+  color: #201b13; background: #f0c06a; border-radius: 4px; box-shadow: inset 0 -3px 0 #a87b33;
+}
+.demo-head-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.demo-role { font-size: 10px; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); }
+.demo-title { margin: 0; font-family: 'Pixelify Sans', ui-monospace, monospace; font-size: 22px; font-weight: 700; color: var(--ink); }
+.demo-view { position: relative; }
+/* Each part enters with a short rise-and-fade; the part badge pops. */
+.demo-page { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; animation: demo-in .42s cubic-bezier(.2, .7, .2, 1) both; }
+.demo-page .demo-part { animation: demo-badge .5s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes demo-in { from { opacity: 0; transform: translateY(12px) scale(.99); } to { opacity: 1; transform: none; } }
+@keyframes demo-badge { from { transform: scale(.4) rotate(-12deg); } to { transform: none; } }
+.demo-keys { margin-left: auto; font-size: 11px; color: var(--ink-3); white-space: nowrap; }
+.demo-keys b { font-family: 'RW Digits', 'Pixelify Sans', monospace; padding: 1px 5px; border-radius: 3px; border: 1px solid var(--rule); color: var(--ink-2); font-weight: 400; }
+
+/* The stage holds the demo; .demo-zoom is what the mouse wheel scales (see useStageZoom in DemoView.jsx). */
+.demo-stage { position: relative; flex: 1; min-height: 0; overflow: auto; }
+.demo-stage.is-zoomed { overflow: hidden; cursor: grab; user-select: none; }
+.demo-stage.is-panning { cursor: grabbing; }
+.demo-zoom { min-height: 100%; height: 100%; padding: 20px 24px 24px; box-sizing: border-box; transform-origin: 0 0; transition: transform .14s ease-out; }
+.demo-stage.is-panning .demo-zoom { transition: none; }
+.demo-zoom-chip {
+  position: absolute; right: 18px; bottom: 16px; z-index: 50; padding: 6px 12px; border-radius: 4px; cursor: pointer;
+  border: 1px solid rgb(240 192 106 / 50%); background: rgb(20 26 32 / 92%); color: #f0c06a;
+  font-family: 'RW Digits', 'Pixelify Sans', monospace; font-size: 14px; animation: demo-in .2s ease-out both;
+}
+.demo-zoom-chip span { font-family: 'Pixelify Sans', ui-monospace, monospace; font-size: 12px; color: var(--ink-3); }
+@media (prefers-reduced-motion: reduce) { .demo-page, .demo-page .demo-part, .demo-zoom-chip { animation: none; } .demo-zoom { transition: none; } }
+.demo-loading { height: 100%; display: grid; place-items: center; color: var(--ink-3); font-size: 13px; }
+
+/* Shared building blocks the demos may use. */
+.demo-row { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.demo-card { background: rgb(28 34 41 / 70%); border: 1px solid rgb(255 255 255 / 9%); border-radius: var(--radius, 6px); padding: 14px; }
+.demo-label { font-size: 10px; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 8px; }
+.demo-big { font-family: 'RW Digits', 'Pixelify Sans', ui-monospace, monospace; font-size: 30px; font-weight: 700; color: var(--ink); line-height: 1; }
+.demo-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+@media (max-width: 720px) {
+  .demo-head { padding: 12px 16px 10px; }
+  .demo-zoom { padding: 14px 16px 16px; }
+  .demo-keys { display: none; }
+}

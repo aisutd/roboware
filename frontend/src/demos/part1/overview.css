@@ -1,0 +1,92 @@
+/* Part 1 overview slide (WorldOverview.jsx): map, live stats, editor, products. */
+.p1o {
+  --o-amber: #f0c06a; --o-green: #37d27a; --o-blue: #8eafe4;
+  --o-panel: rgb(28 34 41 / 72%); --o-line: rgb(255 255 255 / 10%);
+  --o-digits: 'RW Digits', 'Pixelify Sans', ui-monospace, monospace;
+  --o-pixel: 'Pixelify Sans', ui-monospace, monospace;
+  height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px;
+}
+.p1o-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 16px; flex-wrap: wrap; flex: none; }
+.p1o-heading { display: flex; flex-direction: column; gap: 2px; }
+.p1o-kicker { font-family: var(--o-pixel); font-size: 13px; letter-spacing: .16em; text-transform: uppercase; color: var(--o-amber); }
+.p1o-heading h2 { margin: 0; font-family: var(--o-pixel); font-size: clamp(20px, 2.1vw, 28px); line-height: 1.15; color: var(--ink); }
+.p1o-run { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.p1o-status { display: inline-flex; align-items: center; gap: 7px; height: 26px; padding: 0 10px; border: 1px solid var(--o-line); border-radius: 4px; background: var(--o-panel);
+  font-family: var(--o-pixel); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.p1o-status i { width: 8px; height: 8px; border-radius: 1px; background: #55626f; }
+.p1o-status.is-live { color: #7fd8a6; }
+.p1o-status.is-live i { background: var(--o-green); box-shadow: 0 0 8px var(--o-green); }
+.p1o-error { font-size: 12px; color: #ff8f8f; }
+
+/* Map spans the left column; stats and products stack on the right; the editor sits under the map. */
+.p1o-board {
+  flex: 1; min-height: 0; display: grid; gap: 14px;
+  grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: "map stats" "map products" "editor products";
+}
+.p1o-panel { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid var(--o-line); border-radius: 8px; background: var(--o-panel); }
+.p1o-panel h3 { margin: 0; display: flex; align-items: center; gap: 9px; font-family: var(--o-pixel); font-size: 17px; color: var(--ink); }
+.p1o-panel h3 b { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 3px; font-family: var(--o-digits); font-size: 14px; color: #201b13; background: var(--o-amber); box-shadow: inset 0 -2px 0 #a87b33; }
+.p1o-map { grid-area: map; }
+.p1o-stats { grid-area: stats; }
+.p1o-editor { grid-area: editor; }
+.p1o-products { grid-area: products; }
+.p1o-wait { height: 100%; display: grid; place-items: center; font-size: 12px; color: var(--ink-3); }
+
+/* 1. map */
+.p1o-mapbox { position: relative; flex: 1; min-height: 220px; border-radius: 6px; overflow: hidden; background: #131a21; }
+.p1o-mapbox > * { position: absolute; inset: 0; }
+.p1o-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12px; color: var(--ink-2); }
+.p1o-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.p1o-legend i { width: 12px; height: 12px; border-radius: 2px; }
+.p1o-legend b { font-family: var(--o-digits); color: var(--ink); font-weight: 400; }
+
+/* 2. stats */
+.p1o-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.p1o-tile { --c: var(--ink); display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 6px; background: rgb(255 255 255 / 4%); border: 1px solid var(--o-line); }
+.p1o-tile.is-green { --c: var(--o-green); } .p1o-tile.is-blue { --c: var(--o-blue); } .p1o-tile.is-amber { --c: var(--o-amber); }
+.p1o-tile-head { display: flex; align-items: center; gap: 6px; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.p1o-tile-head .px-icon { width: 12px; height: 12px; fill: currentColor; }
+.p1o-tile b { font-family: var(--o-digits); font-size: 26px; line-height: 1.1; color: var(--c); font-weight: 400; animation: p1o-pop .35s ease-out; }
+.p1o-tile small { font-size: 11px; color: var(--ink-3); }
+
+/* 3. editor */
+.p1o-editor p { margin: 0; font-size: 13px; color: var(--ink-2); line-height: 1.4; }
+.p1o-brushes { display: flex; flex-wrap: wrap; gap: 6px; }
+.p1o-brushes span { display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border-radius: 4px; border: 1px solid var(--o-line); background: rgb(255 255 255 / 4%); font-family: var(--o-pixel); font-size: 13px; color: var(--ink-2); }
+.p1o-brushes i { width: 14px; height: 14px; border-radius: 2px; }
+.p1o-brushes i.is-void { border: 1px dashed #6b7885; }
+.p1o-open { align-self: flex-start; }
+
+/* 4. products */
+.p1o-table { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; font-size: 12px; }
+.p1o-row { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(80px, 1fr) 50px 34px 34px; gap: 6px; align-items: center; padding: 4px 6px; border-bottom: 1px solid rgb(255 255 255 / 5%); }
+.p1o-row-head { position: sticky; top: 0; z-index: 1; background: #1c232b; font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.p1o-row-head > :nth-child(n + 3) { text-align: right; }
+.p1o-name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.p1o-name em { font-style: normal; font-family: var(--o-digits); font-size: 10px; color: var(--ink-3); margin-left: 6px; }
+.p1o-stock { display: flex; align-items: center; gap: 6px; }
+.p1o-bar { flex: 1; height: 7px; border-radius: 2px; background: #0c141c; border: 1px solid #3a4652; overflow: hidden; }
+.p1o-bar i { display: block; height: 100%; background: var(--o-green); transition: width .5s; }
+.p1o-bar i.is-low { background: #ff8f8f; }
+.p1o-stock b { font-family: var(--o-digits); font-weight: 400; color: var(--ink-2); min-width: 34px; text-align: right; }
+.p1o-n { font-family: var(--o-digits); text-align: right; color: var(--ink); }
+.p1o-n.is-out { color: #ff8f8f; }
+.p1o-n.is-in { color: #7fd8a6; }
+
+@keyframes p1o-pop { from { transform: scale(1.25); } }
+
+@media (max-height: 780px) {
+  .p1o { gap: 8px; }
+  .p1o-heading h2 { font-size: 20px; }
+  .p1o-panel { padding: 9px; gap: 7px; }
+  .p1o-panel h3 { font-size: 14px; }
+  .p1o-tile { padding: 6px 8px; }
+  .p1o-tile b { font-size: 20px; }
+  .p1o-editor p { display: none; }
+}
+@media (max-width: 1100px) {
+  .p1o-board { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "map" "stats" "editor" "products"; }
+  .p1o-mapbox { min-height: 320px; }
+}

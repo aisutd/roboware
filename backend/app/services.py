@@ -8,7 +8,7 @@ from pathlib import Path
 from fastapi import Request
 
 from .sessions import SessionManager
-from .simulation.grid import default_layout
+from .simulation.grid import builtin_layout
 from .storage import Storage
 from .training import TrainingJobManager
 
@@ -22,7 +22,7 @@ class Services:
     @classmethod
     def create(cls, data_dir: Path) -> "Services":
         storage = Storage(data_dir)
-        storage.ensure_default_layout(default_layout().to_dict())
+        storage.ensure_default_layout(builtin_layout().to_dict())
         storage.mark_interrupted_sessions()
         return cls(storage, TrainingJobManager(storage), SessionManager(storage))
 

@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { sound } from './lib/sound';
 import { NavRail } from './components/NavRail';
+import { OpeningScreen } from './components/OpeningScreen';
 import { ToastProvider } from './components/Toast';
+import { isPresentation } from './lib/presentations';
+import { DemoView } from './views/DemoView';
 import { HistoryView } from './views/HistoryView';
 import { LayoutsView } from './views/LayoutsView';
 import { ModelsView } from './views/ModelsView';
@@ -47,7 +50,7 @@ function useButtonSounds() {
 
 export default function App() {
   useButtonSounds();
-  const [view, setView] = useState(() => (['session', 'models', 'layouts', 'history'].includes(readStored('roboware.view', 'session')) ? readStored('roboware.view', 'session') : 'session'));
+  const [view, setView] = useState(() => { const v = readStored('roboware.view', 'session'); return ['session', 'models', 'layouts', 'history'].includes(v) || isPresentation(v) ? v : 'session'; });
   const [layoutHandoff, setLayoutHandoff] = useState(null);
   const [sessionId, setSessionId] = useState(() => readStored('roboware.session', null));
 
@@ -65,21 +68,66 @@ export default function App() {
     setSessionId(id);
     writeStored('roboware.session', id);
   };
+  // The black title screen covers the app on every page load until START reveals it.
+  const [opening, setOpening] = useState(true);
+  // Stage mode: after RUN the whole app goes fullscreen showing just the warehouse (no left menu, panels
+  // compressed on the left). Leaving fullscreen (Esc) brings the normal layout back.
+  const [stage, setStage] = useState(false);
+  useEffect(() => {
+    const change = () => { if (!document.fullscreenElement) setStage(false); };
+    document.addEventListener('fullscreenchange', change);
+    return () => document.removeEventListener('fullscreenchange', change);
+  }, []);
+  const enterStage = () => {
+    const root = document.documentElement;
+    if (!root.requestFullscreen) return;
+    root.requestFullscreen().then(() => setStage(true)).catch(() => {});
+  };
+
+  // Keys 1–6 jump to presentation parts 1–6 from any screen (the Session screen selects robots with
+  // Shift+1…8 instead). Not while typing, and not while a dialog or the title screen is open.
+  const viewRef = useRef(view);
+  useEffect(() => { viewRef.current = view; }, [view]);
+  useEffect(() => {
+    if (opening) return undefined;
+    const onKey = (event) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || !/^[1-6]$/.test(event.key)) return;
+      const el = document.activeElement;
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el?.tagName) || el?.isContentEditable) return;
+      if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return;
+      event.preventDefault();
+      const next = `demo-${event.key}`;
+      if (viewRef.current === next) return;
+      setLayoutHandoff(null);
+      setView(next);
+      writeStored('roboware.view', next);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [opening]);
 
   return (
     <ToastProvider>
-      <div className="app-shell">
+      <div className={`app-shell ${stage ? 'is-stage' : ''}`}>
         <a className="skip-link" href="#main-workspace">Skip to workspace</a>
         <NavRail view={view} onChange={go} />
         <main id="main-workspace" tabIndex={-1} className="app-main">
-          {view === 'session' && <SessionView key={sessionId ?? 'empty'} sessionId={sessionId} onSessionChange={changeSession} onNavigate={go} initialLayoutId={layoutHandoff?.view === 'session' ? layoutHandoff.id : null} initialModelId={layoutHandoff?.view === 'session' ? layoutHandoff.modelId : null} initialDraft={layoutHandoff?.view === 'session' ? layoutHandoff.simulationDraft : null} onTrainRequested={(id, modelId, draft) => configure(id, 'models', modelId, draft)} />}
+          {view === 'session' && <SessionView key={sessionId ?? 'empty'} stage={stage} sessionId={sessionId} onSessionChange={changeSession} onNavigate={go} initialLayoutId={layoutHandoff?.view === 'session' ? layoutHandoff.id : null} initialModelId={layoutHandoff?.view === 'session' ? layoutHandoff.modelId : null} initialDraft={layoutHandoff?.view === 'session' ? layoutHandoff.simulationDraft : null} onTrainRequested={(id, modelId, draft) => configure(id, 'models', modelId, draft)} />}
           {view === 'models' && <ModelsView initialLayoutId={layoutHandoff?.view === 'models' ? layoutHandoff.id : null} initialModelId={layoutHandoff?.view === 'models' ? layoutHandoff.modelId : null} onUseModel={(id, modelId) => configure(id, 'session', modelId, layoutHandoff?.simulationDraft)} onBackToSetup={layoutHandoff?.simulationDraft ? () => configure(layoutHandoff.id, 'session', layoutHandoff.modelId, layoutHandoff.simulationDraft) : null} onNavigate={go} />}
           {view === 'layouts' && <LayoutsView onUseLayout={configure} />}
+          {isPresentation(view) && <DemoView view={view} />}
           {view === 'history' && (
             <HistoryView onOpenSession={(id) => { changeSession(id); go('session'); }} />
           )}
         </main>
       </div>
+      {opening && (
+        <OpeningScreen
+          onRunPressed={enterStage}
+          onRunStarted={(id) => { changeSession(id); go('session'); }}
+          onDone={() => { setOpening(false); document.getElementById('main-workspace')?.focus(); }}
+        />
+      )}
     </ToastProvider>
   );
 }

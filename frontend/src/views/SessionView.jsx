@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { GettingStarted } from '../components/GettingStarted';
+import { CompactDock } from '../components/CompactDock';
 import { Dialog } from '../components/Dialog';
 import { NewSessionDialog } from '../components/NewSessionDialog';
 import { OrdersPanel } from '../components/OrdersPanel';
@@ -21,11 +22,17 @@ const FLASH_EVENTS = new Set(['delivered', 'picked', 'packed']);
 // Floor area covered by the floating panels, so the warehouse fits in the space left over.
 const MAP_INSET = { top: 76, right: 0, bottom: 100, left: 0 };
 const MAP_INSET_PANELS = { ...MAP_INSET, right: 356 };
+const MAP_INSET_COMPACT = { ...MAP_INSET, right: 76 };
+// Stage mode (fullscreen after RUN on the opening screen): the panels sit on the left edge instead.
+const MAP_INSET_PANELS_LEFT = { ...MAP_INSET, left: 356 };
+const MAP_INSET_COMPACT_LEFT = { ...MAP_INSET, left: 76 };
 const SHORTCUTS = [
   [['Space'], 'Play / pause'],
-  [['1', '…', '8'], 'Select a robot (press again to let go)'],
+  [['Shift', '1', '…', '8'], 'Select a robot (press again to let go)'],
+  [['1', '…', '6'], 'Open presentation part 1–6'],
   [['Esc'], 'Deselect the robot'],
   [['P'], 'Show / hide paths'],
+  [['C'], 'Compress / expand the side panels'],
   [['Scroll'], 'Zoom in / out around the pointer'],
   [['+', '−'], 'Zoom in / out (map focused)'],
   [['Drag'], 'Move the camera'],
@@ -46,8 +53,8 @@ function useFoldedPanels() {
       return {};
     }
   });
-  const toggle = useCallback((key) => setFolded((prev) => {
-    const next = { ...prev, [key]: !prev[key] };
+  const set = useCallback((key, value) => setFolded((prev) => {
+    const next = { ...prev, [key]: typeof value === 'function' ? value(prev[key]) : value };
     try {
       localStorage.setItem(FOLDED_KEY, JSON.stringify(next));
     } catch {
@@ -55,23 +62,59 @@ function useFoldedPanels() {
     }
     return next;
   }), []);
-  return [folded, toggle];
+  const toggle = useCallback((key) => set(key, (v) => !v), [set]);
+  return [folded, toggle, set];
 }
 
-export function SessionView({ sessionId, onSessionChange, onNavigate, initialLayoutId = null, initialModelId = null, initialDraft = null, onTrainRequested }) {
+const COMPACT_KEY = 'roboware.compactPanels';
+
+// Whether the side panels are compressed into the icon dock, remembered in this browser.
+function useCompactPanels() {
+  const [compact, setCompact] = useState(() => {
+    try {
+      return localStorage.getItem(COMPACT_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  // remember: false changes it for this visit only (stage mode compresses without touching the saved choice).
+  const update = useCallback((value, remember = true) => setCompact((prev) => {
+    const next = typeof value === 'function' ? value(prev) : value;
+    if (!remember) return next;
+    try {
+      localStorage.setItem(COMPACT_KEY, next ? '1' : '0');
+    } catch {
+      // storage unavailable (private mode); compressing still works for this visit
+    }
+    return next;
+  }), []);
+  return [compact, update];
+}
+
+// stage: fullscreen "just the warehouse" mode the opening screen's RUN starts; panels start compressed, on the left.
+export function SessionView({ sessionId, onSessionChange, onNavigate, initialLayoutId = null, initialModelId = null, initialDraft = null, onTrainRequested, stage = false }) {
   const toast = useToast();
   const sessionRef = useRef(null);
   const [inspectorOpen, setInspectorOpen] = useState(true);
-  const [folded, toggleFolded] = useFoldedPanels();
+  const [folded, toggleFolded, setFolded] = useFoldedPanels();
+  const [compact, setCompact] = useCompactPanels();
+  useEffect(() => {
+    if (stage) setCompact(true, false);
+  }, [stage, setCompact]);
+  // From the dock: bring the panels back with the chosen one unfolded.
+  const openFromDock = useCallback((key) => {
+    setFolded(key, false);
+    setCompact(false);
+  }, [setFolded, setCompact]);
   const [helpOpen, setHelpOpen] = useState(false);
-  const [fullscreen, setFullscreen] = useState(false);
+  const [fullscreen, setFullscreen] = useState(() => Boolean(document.fullscreenElement));
   const [state] = useSessionStream(sessionId);
   const [dialogOpen, setDialogOpen] = useState(Boolean(initialLayoutId));
   const [selectedRobotId, setSelectedRobotId] = useState('R1');
   const [layers, setLayers] = useState({ paths: true });
 
   useEffect(() => {
-    const change = () => setFullscreen(document.fullscreenElement === sessionRef.current);
+    const change = () => setFullscreen(Boolean(document.fullscreenElement)); // also the whole-page fullscreen of stage mode
     document.addEventListener('fullscreenchange', change);
     return () => document.removeEventListener('fullscreenchange', change);
   }, []);
@@ -135,17 +178,21 @@ export function SessionView({ sessionId, onSessionChange, onNavigate, initialLay
       if (e.code === 'Space') {
         e.preventDefault();
         control(status === 'running' ? 'pause' : 'play');
-      } else if (/^[1-8]$/.test(e.key)) {
-        selectRobot(`R${e.key}`);
+      } else if (e.shiftKey && /^Digit[1-8]$/.test(e.code)) {
+        // Plain 1–6 switch presentation parts (App.jsx), so robots are picked with Shift.
+        selectRobot(`R${e.code.slice(5)}`);
       } else if (e.key === 'Escape') {
         selectRobot(null);
       } else if (e.key.toLowerCase() === 'p') {
         toggleLayer('paths');
+      } else if (e.key.toLowerCase() === 'c') {
+        setInspectorOpen(true);
+        setCompact((v) => !v);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [sessionId, status, control, toggleLayer, selectRobot, dialogOpen, helpOpen]);
+  }, [sessionId, status, control, toggleLayer, selectRobot, dialogOpen, helpOpen, setCompact]);
 
   const created = (id) => {
     setDialogOpen(false);
@@ -175,7 +222,7 @@ export function SessionView({ sessionId, onSessionChange, onNavigate, initialLay
   }
 
   return (
-    <div ref={sessionRef} className={`session session-immersive ${inspectorOpen ? '' : 'inspector-collapsed'}`}>
+    <div ref={sessionRef} className={`session session-immersive ${inspectorOpen ? '' : 'inspector-collapsed'} ${inspectorOpen && compact ? 'inspector-compact' : ''} ${stage ? 'session-stage' : ''}`}>
       <div className="session-map">
         <WarehouseMapCanvas
           layout={state.layout}
@@ -197,7 +244,7 @@ export function SessionView({ sessionId, onSessionChange, onNavigate, initialLay
           robotNames={robotNames}
           routingMode={session?.config?.routing_mode}
           overlay
-          inset={inspectorOpen ? MAP_INSET_PANELS : MAP_INSET}
+          inset={!inspectorOpen ? MAP_INSET : compact ? (stage ? MAP_INSET_COMPACT_LEFT : MAP_INSET_COMPACT) : (stage ? MAP_INSET_PANELS_LEFT : MAP_INSET_PANELS)}
         />
       </div>
       <SessionBar
@@ -221,7 +268,17 @@ export function SessionView({ sessionId, onSessionChange, onNavigate, initialLay
         audio={audio}
         onToggleAudio={toggleAudio}
       />
-      <aside id="operational-inspector" className="session-side hud-side" hidden={!inspectorOpen} aria-label="Stats, robots and orders">
+      {inspectorOpen && compact ? (
+        <aside id="operational-inspector" className={`session-side hud-side hud-side-compact ${stage ? 'hud-side-left' : ''}`} aria-label="Stats, robots and orders (compressed)">
+          <CompactDock robots={state.robots} orders={state.orders} onOpen={openFromDock} onExpand={() => setCompact(false)} />
+        </aside>
+      ) : (
+      <aside id="operational-inspector" className={`session-side hud-side ${stage ? 'hud-side-left' : ''}`} hidden={!inspectorOpen} aria-label="Stats, robots and orders">
+        <div className="hud-side-head">
+          <button type="button" className="px-btn px-small hud-compress" onClick={() => setCompact(true)} title="Compress panels (C)" aria-label="Compress panels">
+            Compress <PixelIcon name="chevron" />
+          </button>
+        </div>
         <Window title={<><PixelIcon name="stats" /> Stats</>} className="operations-stats" style={{ flex: 'none' }}
           collapsible collapsed={folded.stats} onToggle={() => toggleFolded('stats')}>
           <SessionStats stats={state.stats} orders={state.orders} receiving={state.receiving} />
@@ -244,6 +301,7 @@ export function SessionView({ sessionId, onSessionChange, onNavigate, initialLay
           onInject={(priority) => run(() => api.injectOrder(sessionId, { priority }))}
         />
       </aside>
+      )}
       <Dialog open={helpOpen} onClose={() => setHelpOpen(false)} title="Keyboard shortcuts">
         <dl className="shortcut-list">
           {SHORTCUTS.map(([keys, action]) => (

@@ -103,6 +103,7 @@ class Simulator:
         intents: dict[str, Cell] = {}
         for r in self.robots:
             r.q_step = None
+            r.move_source = None
             if r.status == "idle" and self._needs_parking(r):
                 spot = self._parking_spot(r)
                 if spot is not None:
@@ -315,11 +316,14 @@ class Simulator:
             r.status = "to_pack"
         if r.wait_ticks > self._patience(r, priority):
             r.wait_ticks = 0
+            r.move_source = "detour"
             return self._detour(r, positions)
         if len(r.detour) > 1 and r.detour[0] == r.pos:
+            r.move_source = "detour"
             return r.detour[1]
         nxt = self._route(r, events)
         if nxt is not None:
+            r.move_source = "q" if r.q_step is not None else "astar"
             self.metrics.record_planned_step(r.q_step is not None)
         return nxt
 
@@ -328,33 +332,45 @@ class Simulator:
             return None
         return self.qtables.get(target)
 
-    def _route(self, r: Robot, events: list[dict]) -> Cell | None:
+    def _decide(self, r: Robot, pos: Cell | None = None, check_loops: bool = True) -> tuple[str, int | None, str | None]:
+        """Which planner makes the robot's move from `pos` (default: where it stands), without side effects.
+
+        Returns (source, action, fallback_reason): source is "q" (the learned policy's best move, `action`)
+        or "astar"; fallback_reason is set when Q-only routing gives up on the policy for the rest of the trip.
+          - A*: always A*.
+          - Q-only: the policy's best move, unless the destination is untrained or the move hits a wall
+            or revisits a cell too often (a loop); then A* takes over for the rest of the trip.
+          - Hybrid: the policy's best move only when it is clearly best (its Q-value beats the runner-up by
+            at least hybrid_margin) and drivable; otherwise A* takes that one step.
+        Used both to move the robot and to show its thought bubble, so the two always agree."""
         mode = self.config.routing_mode
+        pos = r.pos if pos is None else pos
         if mode == "astar" or r.target not in self.destinations or r.fallback_leg:
-            return self._astar_step(r)
+            return "astar", None, None
         table = self._table_for(r.target)
         if table is None:
-            if mode == "q_only":
-                self._fallback(r, events, "untrained")
-            return self._astar_step(r)
-        s = state_index(r.pos, self.layout.width)
-        row = table[s]
+            return "astar", None, "untrained" if mode == "q_only" else None
+        row = table[state_index(pos, self.layout.width)]
         a = greedy_action(row)
-        nxt = (r.pos[0] + DELTAS[a][0], r.pos[1] + DELTAS[a][1])
+        nxt = (pos[0] + DELTAS[a][0], pos[1] + DELTAS[a][1])
         valid = self.layout.driveable(nxt)
         if mode == "hybrid":
-            if valid and row[a] - sorted(row)[-2] >= self.config.hybrid_margin:
-                r.q_step = (s, a)
-                return nxt
-            return self._astar_step(r)
+            confident = row[a] - sorted(row)[-2] >= self.config.hybrid_margin
+            return ("q", a, None) if valid and confident else ("astar", None, None)
         if not valid:
-            self._fallback(r, events, "wall")
+            return "astar", None, "wall"
+        if check_loops and r.visit_counts.get(nxt, 0) >= REVISIT_LIMIT:
+            return "astar", None, "loop"
+        return "q", a, None
+
+    def _route(self, r: Robot, events: list[dict]) -> Cell | None:
+        source, a, reason = self._decide(r)
+        if reason:
+            self._fallback(r, events, reason)
+        if source == "astar":
             return self._astar_step(r)
-        if r.visit_counts.get(nxt, 0) >= REVISIT_LIMIT:
-            self._fallback(r, events, "loop")
-            return self._astar_step(r)
-        r.q_step = (s, a)
-        return nxt
+        r.q_step = (state_index(r.pos, self.layout.width), a)
+        return (r.pos[0] + DELTAS[a][0], r.pos[1] + DELTAS[a][1])
 
     def _fallback(self, r: Robot, events: list[dict], reason: str) -> None:
         r.fallback_leg = True
@@ -592,6 +608,7 @@ class Simulator:
             self.finished = True
 
     def _robot_view(self, r: Robot) -> dict:
+        path, next_source = self._preview(r)
         table = self._table_for(r.target)
         q_scores = None
         if table is not None:
@@ -611,30 +628,46 @@ class Simulator:
             "carrying": [i.to_dict() for i in r.carrying],
             "package_id": r.package_id,
             "pallet": {"sku": r.pallet.sku, "qty": r.pallet.qty} if self._loaded(r) else None,
-            "path": [list(c) for c in self._preview(r)],
+            "path": [list(c) for c in path],
+            "next_source": next_source,
             "q_scores": q_scores,
             "fallback_leg": r.fallback_leg,
         }
 
-    def _preview(self, r: Robot) -> list[Cell]:
+    def _preview(self, r: Robot) -> tuple[list[Cell], str | None]:
+        """The next PREVIEW_STEPS cells the robot plans to drive, and which planner makes the first move
+        ("q", "astar" or "detour"; None when it isn't going anywhere). Follows _decide step by step, so in
+        hybrid mode the line switches between policy and A* exactly where the robot will."""
         if r.target is None or r.pos == r.target:
-            return []
-        if len(r.detour) > 1:
-            return r.detour[1:PREVIEW_STEPS + 1]
-        table = self._table_for(r.target)
-        if self.config.routing_mode == "astar" or table is None or r.fallback_leg or r.target not in self.destinations:
-            path = r.path if (r.path and r.path[0] == r.pos) else (find_path(self.layout, r.pos, r.target) or [])
-            return path[1:PREVIEW_STEPS + 1]
+            return [], None
+        if len(r.detour) > 1 and r.detour[0] == r.pos:
+            return r.detour[1:PREVIEW_STEPS + 1], "detour"
         cells: list[Cell] = []
+        first: str | None = None
         pos, seen = r.pos, {r.pos}
-        for _ in range(PREVIEW_STEPS):
-            dx, dy = DELTAS[greedy_action(table[state_index(pos, self.layout.width)])]
-            nxt = (pos[0] + dx, pos[1] + dy)
-            if not self.layout.driveable(nxt) or nxt in seen:
+        astar: list[Cell] = []  # A* route currently being followed, starting at pos
+        while len(cells) < PREVIEW_STEPS and pos != r.target:
+            source, a, reason = self._decide(r, pos, check_loops=not cells)
+            if source == "q":
+                nxt = (pos[0] + DELTAS[a][0], pos[1] + DELTAS[a][1])
+                astar = []
+            else:
+                if not (len(astar) > 1 and astar[0] == pos):
+                    cached = len(r.path) > 1 and r.path[0] == pos and r.path[-1] == r.target
+                    astar = r.path if cached else (find_path(self.layout, pos, r.target) or [])
+                if len(astar) < 2:
+                    break
+                if reason or self.config.routing_mode != "hybrid" or self._table_for(r.target) is None:
+                    # A* drives the rest of this trip: show its route as is.
+                    cells.extend(astar[1:PREVIEW_STEPS + 1 - len(cells)])
+                    first = first or "astar"
+                    break
+                nxt = astar[1]
+                astar = astar[1:]
+            if nxt in seen:
                 break
+            first = first or source
             cells.append(nxt)
             seen.add(nxt)
             pos = nxt
-            if nxt == r.target:
-                break
-        return cells
+        return cells, first
