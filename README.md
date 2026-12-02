@@ -29,7 +29,29 @@ npm install
 npm run dev
 ```
 
-Or run both in Docker with `docker compose up`.
+## Run with Docker Compose
+
+With Docker running and the Compose v2 plugin installed, run this from the repository root:
+
+```sh
+docker compose up --build --wait
+```
+
+Open http://localhost:5173 for the React app or http://localhost:8080/docs for the API docs.
+Vite forwards `/api` requests and live session WebSockets to the backend service. Both published
+ports are bound to your machine's loopback interface.
+
+Changes under `backend/app`, `frontend/src`, and `frontend/public` reload automatically.
+Rerun the build command after changing dependencies, the frontend entry HTML, or Vite config.
+Use `docker compose logs -f` to view logs and `docker compose down` to stop the stack.
+
+SQLite, saved layouts and session history, and trained model files are kept in the `backend-data`
+named volume across container rebuilds and `docker compose down`. `docker compose down -v`
+deletes that volume and its data. Live sessions end when the backend restarts. Native runs and
+older Compose setups store their data in `backend/data/`, which is separate from the new volume.
+
+The root `Dockerfile` still builds the single-service Render deployment. Compose uses the
+individual service Dockerfiles for local development.
 
 ## Using it
 

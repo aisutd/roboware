@@ -1,5 +1,5 @@
 # Build the React app, then serve it and the FastAPI API from one Render web service.
-FROM node:20-alpine AS frontend-build
+FROM node:24-alpine AS frontend-build
 WORKDIR /build/frontend
 COPY frontend/package*.json ./
 RUN npm ci
@@ -17,4 +17,4 @@ COPY backend/app ./app
 COPY --from=frontend-build /build/frontend/dist ./frontend-dist
 RUN mkdir -p /var/data
 EXPOSE 10000
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
+CMD ["sh", "-c", "exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-10000}"]
