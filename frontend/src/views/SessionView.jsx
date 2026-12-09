@@ -30,6 +30,7 @@ const SHORTCUTS = [
   [['Space'], 'Play / pause'],
   [['Shift', '1', '…', '8'], 'Select a robot (press again to let go)'],
   [['1', '…', '6'], 'Open presentation part 1–6'],
+  [['H'], 'Back to this screen from anywhere'],
   [['Esc'], 'Deselect the robot'],
   [['P'], 'Show / hide paths'],
   [['C'], 'Compress / expand the side panels'],

@@ -119,7 +119,7 @@ function DemoPage({ p }) {
           <span className="demo-role">{p.role}</span>
           <h1 className="demo-title">{p.title}</h1>
         </div>
-        <span className="demo-keys" aria-hidden="true">keys <b>1</b>–<b>6</b> switch parts · wheel to zoom</span>
+        <span className="demo-keys" aria-hidden="true">keys <b>1</b>–<b>6</b> switch parts · <b>H</b> home · wheel to zoom</span>
       </header>
       <div ref={stageRef} className={`demo-stage${zoomed ? ' is-zoomed' : ''}${panning ? ' is-panning' : ''}`} onPointerDown={onPointerDown}
         onAuxClick={(e) => { if (e.button === 1) e.preventDefault(); }}>

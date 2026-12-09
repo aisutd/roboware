@@ -84,19 +84,22 @@ export default function App() {
     root.requestFullscreen().then(() => setStage(true)).catch(() => {});
   };
 
-  // Keys 1–6 jump to presentation parts 1–6 from any screen (the Session screen selects robots with
-  // Shift+1…8 instead). Not while typing, and not while a dialog or the title screen is open.
+  // Keys 1–6 jump to presentation parts 1–6 and H goes home to the Session screen, from any screen (the
+  // Session screen selects robots with Shift+1…8 instead). Not while typing, and not while a dialog or the
+  // title screen is open.
   const viewRef = useRef(view);
   useEffect(() => { viewRef.current = view; }, [view]);
   useEffect(() => {
     if (opening) return undefined;
     const onKey = (event) => {
-      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat || !/^[1-6]$/.test(event.key)) return;
+      if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.repeat) return;
+      const home = event.key === 'h' || event.key === 'H';
+      if (!home && !/^[1-6]$/.test(event.key)) return;
       const el = document.activeElement;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(el?.tagName) || el?.isContentEditable) return;
       if (document.querySelector('[role="dialog"][aria-modal="true"], dialog[open]')) return;
       event.preventDefault();
-      const next = `demo-${event.key}`;
+      const next = home ? 'session' : `demo-${event.key}`;
       if (viewRef.current === next) return;
       setLayoutHandoff(null);
       setView(next);
